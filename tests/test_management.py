@@ -255,3 +255,42 @@ def test_provider_errors_are_shown_without_the_rest_of_the_response():
     text = oauth.reason({"error": "invalid_grant", "error_description": "code expired", "access_token": "hidden"})
     assert text == ": invalid_grant: code expired"
     assert oauth.reason(["not", "an", "object"]) == ""
+
+
+@pytest.mark.parametrize(
+    "asked,final,ok",
+    [
+        ("https://a.example/mcp", "https://a.example/mcp/", True),
+        ("http://192.168.18.14:8080/mcp", "http://192.168.18.14:8080/mcp", True),
+        ("http://127.0.0.1:8770/mcp", "http://127.0.0.1:8770/mcp", True),
+        ("https://a.example/mcp", "https://b.example/mcp", False),
+        ("http://a.example/mcp", "http://a.example/mcp", False),
+        ("http://8.8.8.8/mcp", "http://8.8.8.8/mcp", False),
+    ],
+)
+def test_api_key_only_goes_to_the_typed_host_and_not_in_cleartext(asked, final, ok):
+    if ok:
+        oauth.check_key_target(asked, final)
+    else:
+        with pytest.raises(SystemExit):
+            oauth.check_key_target(asked, final)
+
+
+def test_promised_issuer_is_required(monkeypatch):
+    def browser(url):
+        state = parse_qs(urlsplit(url).query)["state"][0]
+        args = urlencode({"state": state, "code": "abc"})
+        threading.Thread(target=lambda: _ignore_http_error(oauth.REDIRECT + "?" + args), daemon=True).start()
+
+    monkeypatch.setattr(oauth, "open_quietly", browser)
+    monkeypatch.setattr(oauth, "LOGIN_TIMEOUT", 1)
+    meta = {"authorization_endpoint": ROOT + "/authorize", "issuer": ISSUER, "resource": URL, "scope": ""}
+    with pytest.raises(SystemExit, match="no login"):
+        oauth.authorize({**meta, "authorization_response_iss_parameter_supported": True}, "client")
+
+
+def _ignore_http_error(url):
+    try:
+        urllib.request.urlopen(url, timeout=2).close()
+    except urllib.error.HTTPError:
+        pass

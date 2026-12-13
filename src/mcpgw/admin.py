@@ -13,7 +13,7 @@ import subprocess
 import sys
 import warnings
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from . import gateway, oauth
 from .login import SERVERS
@@ -132,6 +132,7 @@ def add(a):
         print(f"using the final URL {url}", file=sys.stderr)
     fields, token = {}, None
     if a.bearer:
+        oauth.check_key_target(a.url, url)
         fields = {"auth_type": "bearer_token", "credentials": {"auth_value": read_secret("API key")}}
     elif kind == "auth":
         secret = read_secret("client secret") if a.client_secret else None
@@ -168,7 +169,7 @@ def login(a):
     if s.get("auth_type") != "oauth2":
         sys.exit(f"mcpgw: {a.name} does not use an OAuth login")
     url, _, challenge, _ = oauth.probe(s["url"])
-    if urlsplit(url).hostname in ("127.0.0.1", "localhost", "::1"):
+    if oauth.is_loopback(url):
         sys.exit("mcpgw: gateway-local OAuth requires https://litellm.notpa.id/ui/")
     secret = read_secret("client secret") if a.client_secret else None
     fields, token = oauth.login(url, challenge, a.client_id, secret, not a.no_browser)

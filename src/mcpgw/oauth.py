@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import ipaddress
 import json
 import re
 import secrets
@@ -26,6 +27,24 @@ def validate_url(url, *, secure=False):
         sys.exit("mcpgw: expected an HTTP(S) URL without user info or fragment")
     if secure and u.scheme != "https":
         sys.exit("mcpgw: refusing a non-HTTPS OAuth endpoint or redirect")
+
+
+def is_loopback(url):
+    return urlsplit(url).hostname in ("127.0.0.1", "localhost", "::1")
+
+
+def check_key_target(asked, final):
+    """An API key goes only to the host the user typed, and over plain HTTP only inside the LAN."""
+    if urlsplit(final).hostname != urlsplit(asked).hostname:
+        sys.exit(f"mcpgw: {asked} redirects to another host. If you trust it with the key, add {final} directly")
+    if urlsplit(final).scheme == "https" or is_loopback(final):
+        return
+    try:
+        local = ipaddress.ip_address(urlsplit(final).hostname).is_private
+    except ValueError:
+        local = False
+    if not local:
+        sys.exit("mcpgw: refusing to send an API key over plain HTTP outside the local network")
 
 
 def http(url, data=None, headers=None):
@@ -81,12 +100,14 @@ def probe(url):
     validate_url(url)
     init = {"protocolVersion": gateway.PROTOCOL, "capabilities": {}, "clientInfo": {"name": "mcpgw", "version": "2"}}
     for _ in range(6):
-        if urlsplit(url).hostname in ("127.0.0.1", "localhost", "::1"):
+        if is_loopback(url):
             return url, "none", "", ""
         with _rpc(url, "initialize", init, 0) as resp:
             if resp.code in (307, 308) and resp.headers.get("Location"):
                 target = urljoin(url, resp.headers["Location"])
                 validate_url(target, secure=urlsplit(url).scheme == "https")
+                if is_loopback(target):
+                    sys.exit("mcpgw: refusing a redirect to the gateway host itself")
                 url = target
                 continue
             if resp.code == 401:
@@ -211,16 +232,14 @@ def authorize(meta, client_id, open_browser=True):
     sep = "&" if urlsplit(meta["authorization_endpoint"]).query else "?"
     url = meta["authorization_endpoint"] + sep + urlencode(q)
     got = {}
+    # RFC 9207: a server that promises `iss` must send it, or the answer may come from another server.
+    default_iss = [] if meta.get("authorization_response_iss_parameter_supported") else [meta["issuer"]]
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             u = urlsplit(self.path)
             p = parse_qs(u.query, keep_blank_values=True)
-            ok = (
-                u.path == "/callback"
-                and p.get("state") == [state]
-                and p.get("iss", [meta["issuer"]]) == [meta["issuer"]]
-            )
+            ok = u.path == "/callback" and p.get("state") == [state] and p.get("iss", default_iss) == [meta["issuer"]]
             if ok:
                 got.update({k: v[0] for k, v in p.items()})
             self.send_response(200 if ok else 400)
@@ -231,6 +250,8 @@ def authorize(meta, client_id, open_browser=True):
             pass
 
     with HTTPServer(("127.0.0.1", PORT), Handler) as srv:
+        hosts = [urlsplit(meta[k]).hostname for k in ("authorization_endpoint", "token_endpoint") if meta.get(k)]
+        print(f"Login for {meta['resource']} goes through {' and '.join(dict.fromkeys(hosts))}", file=sys.stderr)
         print(
             ("Approve in the browser. If it did not open:" if open_browser else "Open this link to log in:")
             + f"\n{url}\n",
