@@ -4,6 +4,10 @@
   mcpgw tools <server> [--schema]                     list all of one server's tools
   mcpgw servers                                       list servers you can reach
   mcpgw call <tool> ['<json args>' | -]               run a tool; args from stdin with -
+  mcpgw add <name> <url> [-d DESC] [--bearer]         add and verify a server
+  mcpgw login <name>                                  renew an OAuth login
+  mcpgw rm <name> [--yes]                             remove a server and its login
+  mcpgw check                                         check all visible servers
   mcpgw reset                                         forget the cached session
 
 Auth: Cloudflare Access service token from ~/.config/mcp-gateway/tokens/svc-t3.env
@@ -55,6 +59,8 @@ def show(tools: list, schema: bool) -> None:
 def main() -> None:
     try:
         run()
+    except json.JSONDecodeError:
+        sys.exit("mcpgw: invalid JSON response")
     except TimeoutError:
         sys.exit(
             f"mcpgw: no answer after {gateway.TIMEOUT:g} s. After a gateway restart the first search is slow; try again."
@@ -77,8 +83,31 @@ def run() -> None:
     p = sub.add_parser("call")
     p.add_argument("tool")
     p.add_argument("args", nargs="?", default="{}")
+    sub.add_parser("check")
     sub.add_parser("reset")
+    for cmd in ("add", "login"):
+        p = sub.add_parser(cmd)
+        p.add_argument("name")
+        if cmd == "add":
+            p.add_argument("url")
+            p.add_argument("-d", "--description", help="shown to agents when they pick a server")
+            p.add_argument("--bearer", action="store_true", help="use an API key (prompted, or one line on stdin)")
+        p.add_argument("--no-browser", action="store_true", help="only print the login link, e.g. for a private window")
+        p.add_argument("--client-id", help="use your own OAuth app instead of automatic registration")
+        p.add_argument("--client-secret", action="store_true", help="prompt for that app's secret")
+    p = sub.add_parser("rm")
+    p.add_argument("name")
+    p.add_argument("--yes", action="store_true")
     a = ap.parse_args()
+
+    if a.cmd in ("add", "login", "rm", "check"):
+        from . import admin
+
+        if getattr(a, "client_secret", False) and not a.client_id:
+            ap.error("--client-secret requires --client-id")
+        if getattr(a, "bearer", False) and a.client_id:
+            ap.error("--bearer and --client-id cannot be combined")
+        return getattr(admin, a.cmd)(a)
 
     if a.cmd == "reset":
         gateway.SESSION_FILE.unlink(missing_ok=True)

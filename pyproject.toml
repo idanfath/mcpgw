@@ -1,6 +1,6 @@
 [project]
 name = "mcpgw"
-version = "2.0.0"
+version = "2.1.0"
 description = "CLI for a self-hosted LiteLLM MCP gateway"
 readme = "README.md"
 requires-python = ">=3.11"

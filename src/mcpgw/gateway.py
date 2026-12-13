@@ -72,9 +72,8 @@ def post(payload: dict, session: str | None, want_id=None):
         resp = OPENER.open(req, timeout=TIMEOUT)
     except urllib.error.HTTPError as e:
         body = e.read().decode(errors="replace")[:300]
-        if session and e.code in (400, 404) and "session" in body.lower():
-            raise SessionGone() from e
-        if session and e.code == 404:
+        # MCP: 404 on a request with a session id means the session is gone and nothing ran.
+        if session and (e.code == 404 or (e.code == 400 and "session" in body.lower())):
             raise SessionGone() from e
         sys.exit(f"mcpgw: HTTP {e.code}: {body}")
     except urllib.error.URLError as e:
@@ -83,6 +82,12 @@ def post(payload: dict, session: str | None, want_id=None):
     if want_id is None:
         resp.read()
         return None, sid
+    with resp:
+        return read_message(resp, want_id), sid
+
+
+def read_message(resp, want_id):
+    """Read through the matching SSE event without waiting for the stream to close."""
     ctype = resp.headers.get("Content-Type", "")
     if "text/event-stream" in ctype:
         data = []
@@ -94,10 +99,9 @@ def post(payload: dict, session: str | None, want_id=None):
                 msg = json.loads("\n".join(data))
                 data = []
                 if msg.get("id") == want_id:
-                    resp.close()
-                    return msg, sid
+                    return msg
         sys.exit("mcpgw: stream ended without a response")
-    return json.loads(resp.read() or b"{}"), sid
+    return json.loads(resp.read() or b"{}")
 
 
 def new_session() -> str:
@@ -136,12 +140,19 @@ def rpc(method: str, params: dict) -> dict:
             sid = None
             continue
         err = msg.get("error")
-        if err and attempt == 0 and "session" in json.dumps(err).lower():
-            sid = None
-            continue
         if err:
             sys.exit(f"mcpgw: {err.get('message', err)}")
-        return msg["result"]
+        result = msg["result"]
+        if (
+            attempt == 0
+            and params.get("name") == "mcp_tool_call"
+            and result.get("isError")
+            and text_of(result) == "MCPError: Session not found"
+        ):
+            SESSION_FILE.unlink(missing_ok=True)
+            sid = None
+            continue
+        return result
     sys.exit("mcpgw: could not establish a session")
 
 

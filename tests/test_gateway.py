@@ -26,6 +26,12 @@ def server(tmp_path, monkeypatch):
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
             answer = {"jsonrpc": "2.0", "id": msg.get("id"), "result": {"content": [{"type": "text", "text": "hi"}]}}
+            params = msg.get("params", {})
+            if params.get("name") == "mcp_tool_call":
+                tool = params["arguments"]["tool_name"]
+                if tool != "recover" or sum(m == "tools/call" for m, _, _ in seen) == 1:
+                    text = "MCPError: Session not found" + (" " if tool == "similar" else "")
+                    answer["result"] = {"isError": tool != "success", "content": [{"type": "text", "text": text}]}
             note = {"jsonrpc": "2.0", "method": "notifications/progress"}
             for m in (note, answer):
                 self.wfile.write(f"event: message\ndata: {json.dumps(m)}\n\n".encode())
@@ -105,3 +111,18 @@ def test_redirects_are_refused_so_the_token_stays_home(server, monkeypatch):
     srv.shutdown()
     srv.server_close()
     assert hits == ["/list", "/mcp/"]
+
+
+@pytest.mark.parametrize(
+    "tool,calls,status", [("recover", 2, 0), ("persistent", 2, 1), ("similar", 1, 1), ("success", 1, 0)]
+)
+def test_retry_only_exact_session_error(server, monkeypatch, tool, calls, status):
+    gateway.CACHE_DIR.mkdir()
+    gateway.SESSION_FILE.write_text("fresh")
+    monkeypatch.setattr("sys.argv", ["mcpgw", "call", tool])
+    with pytest.raises(SystemExit) as exc:
+        cli.main()
+    assert exc.value.code == status
+    methods = [m for m, _, _ in server]
+    assert methods.count("tools/call") == calls
+    assert methods.count("initialize") == calls - 1
