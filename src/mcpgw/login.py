@@ -1,6 +1,8 @@
 """Log in to gateway MCP servers whose provider only accepts loopback redirects.
 
-usage: mcpgw-login cartesia|vercel [--dry-run]
+usage: mcpgw-login cartesia|vercel|canva_ajeng [--no-browser] [--dry-run]
+
+--no-browser only prints the link, so you can open it in a private window (another account).
 
 Opens the provider's consent page, catches the code on 127.0.0.1:33418, then has
 erik-server exchange it and store the token in LiteLLM (storecred.sh). Client ids
@@ -19,6 +21,17 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 REDIRECT = "http://127.0.0.1:33418/callback"
+# Canva now refuses the gateway's own redirect, so both Canva accounts share this loopback client.
+CANVA = (
+    "_sxx5SO-GY1M1X9I",
+    "https://mcp.canva.com/authorize",
+    "https://mcp.canva.com/token",
+    "profile:read design:meta:read design:content:write design:content:read folder:read folder:write "
+    "brandtemplate:content:read brandtemplate:meta:read brandtemplate:content:write comment:write comment:read "
+    "asset:read asset:write brandkit:read help:answers:read help:answers:write",
+    "https://mcp.canva.com",
+    "https://mcp.canva.com",
+)
 SERVERS = {  # name: (client_id, authorize, token, scope, resource, issuer)
     "cartesia": (
         "b92642e3-677f-4385-81b8-273a9cb8e878",
@@ -36,6 +49,7 @@ SERVERS = {  # name: (client_id, authorize, token, scope, resource, issuer)
         "https://mcp.vercel.com/",
         "https://vercel.com",
     ),
+    "canva_ajeng": CANVA,
 }
 # Runs on the server: exchange the code, print the token JSON only to storecred.sh.
 REMOTE = r"""set -euo pipefail
@@ -58,7 +72,7 @@ PY
 
 
 def main():
-    args = [a for a in sys.argv[1:] if a != "--dry-run"]
+    args = [a for a in sys.argv[1:] if a not in ("--dry-run", "--no-browser")]
     if len(args) != 1 or args[0] not in SERVERS:
         sys.exit(__doc__)
     name = args[0]
@@ -101,7 +115,8 @@ def main():
 
     srv = HTTPServer(("127.0.0.1", 33418), Handler)
     print(f"Approve {name} in the browser. If it did not open:\n{url}\n")
-    webbrowser.open(url)
+    if "--no-browser" not in sys.argv:
+        webbrowser.open(url)
     while not got:
         srv.handle_request()
     srv.server_close()

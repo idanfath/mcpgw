@@ -15,7 +15,7 @@ mcpgw reset                                    # drop the cached session
 
 Tool names are `<server>-<tool>`. `mcpgw call` exits with 1 when the tool returns an error.
 
-`mcpgw-login cartesia|vercel` renews those two logins. Both providers reject the gateway's own redirect URL, so the login is caught on `127.0.0.1:33418` and the server stores the token over SSH (`ubuntu-home`). Other servers log in from the LiteLLM UI.
+`mcpgw-login cartesia|vercel|canva_ajeng` renews those logins (`--no-browser` only prints the link, for a private window). These providers reject the gateway's own redirect URL, so the login is caught on `127.0.0.1:33418` and the server stores the token over SSH (`ubuntu-home`). Other servers log in from the LiteLLM UI.
 
 ## Setup
 
