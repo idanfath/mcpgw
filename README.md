@@ -8,6 +8,7 @@
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white">
   <img alt="No runtime dependencies" src="https://img.shields.io/badge/runtime%20dependencies-none-2ea44f">
   <img alt="Model Context Protocol" src="https://img.shields.io/badge/protocol-MCP-555">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
 </p>
 
 ```console

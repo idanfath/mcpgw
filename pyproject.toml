@@ -3,6 +3,8 @@ name = "mcpgw"
 version = "2.1.0"
 description = "CLI for a self-hosted LiteLLM MCP gateway"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = []
 
