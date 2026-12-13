@@ -17,12 +17,22 @@ PROTOCOL = "2025-06-18"
 TIMEOUT = float(os.environ.get("MCPGW_TIMEOUT", "120"))
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib resends every header on a redirect, which would hand the service token to another host."""
+
+    def redirect_request(self, *args):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
 def rest(path: str):
     """GET a read-only LiteLLM REST listing (same key and permissions as /mcp)."""
     h = base_headers()
     req = urllib.request.Request(urllib.parse.urljoin(URL, path), headers=h)
     try:
-        return json.load(urllib.request.urlopen(req, timeout=TIMEOUT))
+        return json.load(OPENER.open(req, timeout=TIMEOUT))
     except urllib.error.HTTPError as e:
         sys.exit(f"mcpgw: HTTP {e.code}: {e.read().decode(errors='replace')[:300]}")
     except urllib.error.URLError as e:
@@ -59,7 +69,7 @@ def post(payload: dict, session: str | None, want_id=None):
         h["Mcp-Session-Id"] = session
     req = urllib.request.Request(URL, data=json.dumps(payload).encode(), headers=h, method="POST")
     try:
-        resp = urllib.request.urlopen(req, timeout=TIMEOUT)
+        resp = OPENER.open(req, timeout=TIMEOUT)
     except urllib.error.HTTPError as e:
         body = e.read().decode(errors="replace")[:300]
         if session and e.code in (400, 404) and "session" in body.lower():

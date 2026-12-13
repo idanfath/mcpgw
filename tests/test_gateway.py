@@ -78,3 +78,30 @@ def test_timeout_is_a_message_not_a_traceback(monkeypatch):
     monkeypatch.setattr("sys.argv", ["mcpgw", "servers"])
     with pytest.raises(SystemExit, match="no answer after"):
         cli.main()
+
+
+def test_redirects_are_refused_so_the_token_stays_home(server, monkeypatch):
+    hits = []
+
+    class Redirect(BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            self.send_response(302)
+            self.send_header("Location", "/elsewhere")
+            self.end_headers()
+
+        do_POST = do_GET
+
+        def log_message(self, *a):
+            pass
+
+    srv = HTTPServer(("127.0.0.1", 0), Redirect)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setattr(gateway, "URL", f"http://127.0.0.1:{srv.server_port}/mcp/")
+    with pytest.raises(SystemExit, match="HTTP 302"):
+        gateway.rest("/list")
+    with pytest.raises(SystemExit, match="HTTP 302"):
+        gateway.rpc("tools/call", {})
+    srv.shutdown()
+    srv.server_close()
+    assert hits == ["/list", "/mcp/"]
