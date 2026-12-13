@@ -26,9 +26,11 @@ CANVA = (
     "_sxx5SO-GY1M1X9I",
     "https://mcp.canva.com/authorize",
     "https://mcp.canva.com/token",
-    "profile:read design:meta:read design:content:write design:content:read folder:read folder:write "
-    "brandtemplate:content:read brandtemplate:meta:read brandtemplate:content:write comment:write comment:read "
-    "asset:read asset:write brandkit:read help:answers:read help:answers:write",
+    (
+        "profile:read design:meta:read design:content:write design:content:read folder:read folder:write "
+        "brandtemplate:content:read brandtemplate:meta:read brandtemplate:content:write comment:write comment:read "
+        "asset:read asset:write brandkit:read help:answers:read help:answers:write"
+    ),
     "https://mcp.canva.com",
     "https://mcp.canva.com",
 )
